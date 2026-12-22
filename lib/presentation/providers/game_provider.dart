@@ -41,26 +41,15 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// La generala servida siempre gana la partida. Si el jugador ya tenía la
+  /// Generala y se juega con Doble, además anota los 100 de la Doble.
   void recordServedGenerala() {
     if (_game == null) return;
 
-    final player = _game!.currentPlayer;
-    final isDoubleMode = _game!.doubleGeneralaEnabled;
-    final isCorrection = player.scores['generala'] != null;
-
-    if (isDoubleMode) {
-      if (player.hasGenerala && !player.hasDoubleGenerala) {
-        player.scores['double_generala'] = 100;
-        _game!.finishByServedGenerala();
-      } else if (!player.hasGenerala) {
-        player.scores['generala'] = 60;
-        // Corregir una casilla ya anotada no gasta el turno.
-        if (!isCorrection) _game!.nextTurn();
-      }
-    } else {
-      player.scores['generala'] = 60;
-      _game!.finishByServedGenerala();
-    }
+    _game!.currentPlayer.scoreServedGenerala(
+      doubleGeneralaEnabled: _game!.doubleGeneralaEnabled,
+    );
+    _game!.finishByServedGenerala();
 
     _save();
     notifyListeners();

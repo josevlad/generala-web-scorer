@@ -244,7 +244,9 @@ class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
         isReadOnly: false,
         onServedGenerala: () {
           setState(() {
-            _player.scores['generala'] = 60;
+            _player.scoreServedGenerala(
+              doubleGeneralaEnabled: _doubleGeneralaEnabled,
+            );
           });
           _goToResults();
         },

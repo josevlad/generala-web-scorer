@@ -39,6 +39,14 @@ class Player {
   bool get hasDoubleGenerala =>
       scores['double_generala'] != null && scores['double_generala']! > 0;
 
+  void scoreServedGenerala({required bool doubleGeneralaEnabled}) {
+    if (doubleGeneralaEnabled && hasGenerala) {
+      scores['double_generala'] = 100;
+    } else {
+      scores['generala'] = 60;
+    }
+  }
+
   bool get hasCompletedAllCategories =>
       scores.values.every((v) => v != null);
 }

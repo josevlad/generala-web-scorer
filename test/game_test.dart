@@ -55,14 +55,28 @@ void main() {
     expect(game.positionOf(game.players[1]), 2);
   });
 
-  test('corregir la generala a servida no gasta el turno', () {
+  test('con Doble, la primera generala servida gana la partida', () {
     final provider = GameProvider()
       ..createGame(playerNames: ['A', 'B'], doubleGeneralaEnabled: true);
-    provider.recordScore(category: 'generala', score: 0);
+    provider.recordScore(category: 'poker', score: 45);
+    provider.recordServedGenerala();
+    final game = provider.game!;
+    expect(game.status, GameStatus.finished);
+    expect(game.winner.name, 'B');
+    expect(game.players[1].scores['generala'], 60);
+    expect(game.players[1].scores['double_generala'], isNull);
+  });
+
+  test('con la Generala ya anotada, la servida suma la Doble y gana', () {
+    final provider = GameProvider()
+      ..createGame(playerNames: ['A', 'B'], doubleGeneralaEnabled: true);
+    provider.recordScore(category: 'generala', score: 60);
     provider.recordScore(category: 'ones', score: 1);
     provider.recordServedGenerala();
-    expect(provider.game!.players[0].scores['generala'], 60);
-    expect(provider.game!.currentPlayer.name, 'A');
+    final game = provider.game!;
+    expect(game.status, GameStatus.finished);
+    expect(game.winner.name, 'A');
+    expect(game.winner.totalScore, 160);
   });
 
   test('una partida guardada se recupera igual', () {
