@@ -16,9 +16,22 @@ class Player {
     'double_generala': null,
   };
 
+  factory Player.fromJson(Map<String, dynamic> json) {
+    final player = Player(name: json['name'] as String);
+    final saved = json['scores'] as Map<String, dynamic>;
+    for (final category in player.scores.keys.toList()) {
+      player.scores[category] = saved[category] as int?;
+    }
+    return player;
+  }
+
+  Map<String, dynamic> toJson() => {'name': name, 'scores': scores};
+
   int get totalScore => scores.values
       .where((v) => v != null)
       .fold(0, (sum, v) => sum + v!);
+
+  bool get hasScores => scores.values.any((v) => v != null);
 
   bool get hasGenerala =>
       scores['generala'] != null && scores['generala']! > 0;

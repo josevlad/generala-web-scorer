@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:generala_scorer/domain/entities/game.dart';
 import 'package:generala_scorer/domain/entities/player.dart';
+import 'package:generala_scorer/presentation/providers/game_provider.dart';
 
 void main() {
   List<Player> players() => [Player(name: 'A'), Player(name: 'B')];
@@ -33,5 +36,44 @@ void main() {
     expect(game.status, GameStatus.playing);
     game.nextTurn();
     expect(game.status, GameStatus.finished);
+  });
+
+  test('en un empate ganan todos los que comparten el primer puesto', () {
+    final game = Game(players: [...players(), Player(name: 'C')]);
+    game.players[0].scores['poker'] = 40;
+    game.players[1].scores['poker'] = 40;
+    expect(game.winners.map((p) => p.name), ['A', 'B']);
+    expect(game.players.map(game.positionOf), [1, 1, 3]);
+  });
+
+  test('la generala servida no deja empate en el primer puesto', () {
+    final game = Game(players: players());
+    game.players[1].scores['poker'] = 60;
+    game.players[0].scores['generala'] = 60;
+    game.finishByServedGenerala();
+    expect(game.winners.map((p) => p.name), ['A']);
+    expect(game.positionOf(game.players[1]), 2);
+  });
+
+  test('corregir la generala a servida no gasta el turno', () {
+    final provider = GameProvider()
+      ..createGame(playerNames: ['A', 'B'], doubleGeneralaEnabled: true);
+    provider.recordScore(category: 'generala', score: 0);
+    provider.recordScore(category: 'ones', score: 1);
+    provider.recordServedGenerala();
+    expect(provider.game!.players[0].scores['generala'], 60);
+    expect(provider.game!.currentPlayer.name, 'A');
+  });
+
+  test('una partida guardada se recupera igual', () {
+    final game = Game(players: players(), doubleGeneralaEnabled: true);
+    game.players[0].scores['poker'] = 45;
+    game.nextTurn();
+    final json = jsonDecode(jsonEncode(game.toJson())) as Map<String, dynamic>;
+    final copy = Game.fromJson(json);
+    expect(copy.currentPlayer.name, 'B');
+    expect(copy.currentRound, 1);
+    expect(copy.doubleGeneralaEnabled, isTrue);
+    expect(copy.players[0].scores, game.players[0].scores);
   });
 }

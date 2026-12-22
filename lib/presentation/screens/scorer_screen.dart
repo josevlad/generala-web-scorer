@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../core/layout/responsive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/game_storage.dart';
+import '../../domain/entities/game.dart';
 import '../../domain/entities/player.dart';
 import '../providers/game_provider.dart';
 import 'results_screen.dart';
@@ -10,7 +12,10 @@ import 'rules_screen.dart';
 import 'mode_selection_screen.dart';
 
 class ScorerScreen extends StatelessWidget {
-  const ScorerScreen({super.key});
+  /// Partida individual guardada que se va a continuar.
+  final Game? savedSingleGame;
+
+  const ScorerScreen({super.key, this.savedSingleGame});
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +24,7 @@ class ScorerScreen extends StatelessWidget {
         final game = provider.game;
 
         if (game == null) {
-          return const _SinglePlayerScorer();
+          return _SinglePlayerScorer(savedGame: savedSingleGame);
         }
 
         if (game.status.name == 'finished') {
@@ -36,18 +41,99 @@ class ScorerScreen extends StatelessWidget {
   }
 }
 
+// ─── Salida de la partida ──────────────────────────────────────────────────────
+
+/// Muestra siempre cómo salir y pide confirmación si hay puntajes anotados.
+/// También cubre el botón "atrás" del navegador o del teléfono.
+class _ExitGuard extends StatelessWidget {
+  final bool hasScores;
+  final Widget child;
+
+  const _ExitGuard({required this.hasScores, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !hasScores && Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exitGame(context, hasScores: hasScores);
+      },
+      child: child,
+    );
+  }
+}
+
+Future<void> _exitGame(BuildContext context, {required bool hasScores}) async {
+  if (hasScores) {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.darkGreen,
+        title: Text(
+          '¿Salir de la partida?',
+          style: GoogleFonts.poppins(
+            color: AppTheme.boneWhite,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          'Se perderán los puntajes anotados.',
+          style: GoogleFonts.poppins(
+            color: AppTheme.boneWhite.withOpacity(0.8),
+            fontSize: 14,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Salir',
+              style: GoogleFonts.poppins(
+                color: AppTheme.boneWhite.withOpacity(0.8),
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Seguir jugando',
+              style: GoogleFonts.poppins(
+                color: AppTheme.darkGreen,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !context.mounted) return;
+    GameStorage.clear();
+  }
+
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const ModeSelectionScreen()),
+    (_) => false,
+  );
+}
+
 // ─── Modo Individual ───────────────────────────────────────────────────────────
 
 class _SinglePlayerScorer extends StatefulWidget {
-  const _SinglePlayerScorer();
+  final Game? savedGame;
+
+  const _SinglePlayerScorer({this.savedGame});
 
   @override
   State<_SinglePlayerScorer> createState() => _SinglePlayerScorerState();
 }
 
 class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
-  final Player _player = Player(name: 'Jugador');
-  bool _doubleGeneralaEnabled = false;
+  late final Player _player =
+      widget.savedGame?.players.first ?? Player(name: 'Jugador');
+  late bool _doubleGeneralaEnabled =
+      widget.savedGame?.doubleGeneralaEnabled ?? false;
+  bool _finished = false;
 
   bool get _isGameComplete {
     final requiredCategories = [
@@ -63,15 +149,41 @@ class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
       _player.scores[category] = score;
     });
 
-    if (_isGameComplete) {
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) _goToResults();
-      });
-    }
+    _save();
+    _finishIfComplete();
+  }
+
+  void _toggleDoubleGenerala(bool enabled) {
+    setState(() => _doubleGeneralaEnabled = enabled);
+    _save();
+    // Al apagarla puede que ya no falte ninguna casilla.
+    _finishIfComplete();
+  }
+
+  void _finishIfComplete() {
+    if (!_isGameComplete) return;
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted && _isGameComplete) _goToResults();
+    });
+  }
+
+  void _save() {
+    if (!_player.hasScores) return;
+    GameStorage.save(
+      Game(
+        players: [_player],
+        doubleGeneralaEnabled: _doubleGeneralaEnabled,
+      ),
+      isGroup: false,
+    );
   }
 
   void _goToResults() {
-    debugPrint('Scores: ${_player.scores}');
+    if (_finished) return;
+    _finished = true;
+    GameStorage.clear();
+    // Si la Doble quedó apagada, sus puntos no cuentan.
+    if (!_doubleGeneralaEnabled) _player.scores['double_generala'] = null;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => _SinglePlayerResultsScreen(player: _player),
@@ -81,9 +193,14 @@ class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return _ExitGuard(
+      hasScores: _player.hasScores,
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: AppTheme.darkGreen,
+        leading: BackButton(
+          onPressed: () => _exitGame(context, hasScores: _player.hasScores),
+        ),
         centerTitle: context.isWide,
         title: Text(
           'Mi Puntaje',
@@ -113,8 +230,7 @@ class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
             scale: 0.7,
             child: Switch(
               value: _doubleGeneralaEnabled,
-              onChanged: (val) =>
-                  setState(() => _doubleGeneralaEnabled = val),
+              onChanged: _toggleDoubleGenerala,
               activeColor: AppTheme.gold,
             ),
           ),
@@ -132,6 +248,7 @@ class _SinglePlayerScorerState extends State<_SinglePlayerScorer> {
           });
           _goToResults();
         },
+      ),
       ),
     );
   }
@@ -157,7 +274,9 @@ class _MultiPlayerScorerState extends State<_MultiPlayerScorer> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+    _pageController = PageController(
+      initialPage: widget.provider.game!.currentPlayerIndex,
+    );
   }
 
   @override
@@ -222,9 +341,14 @@ class _MultiPlayerScorerState extends State<_MultiPlayerScorer> {
               },
             );
 
-    return Scaffold(
+    return _ExitGuard(
+      hasScores: game.hasScores,
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: AppTheme.darkGreen,
+        leading: BackButton(
+          onPressed: () => _exitGame(context, hasScores: game.hasScores),
+        ),
         centerTitle: context.isWide,
         title: Column(
           crossAxisAlignment: context.isWide
@@ -283,6 +407,7 @@ class _MultiPlayerScorerState extends State<_MultiPlayerScorer> {
                 Expanded(child: pages),
               ],
             ),
+      ),
     );
   }
 }
@@ -315,6 +440,7 @@ class _PlayerIndicatorsState extends State<_PlayerIndicators> {
   @override
   void initState() {
     super.initState();
+    _currentPage = widget.pageController.initialPage;
     _currentPage = _readPage();
     widget.pageController.addListener(_onPageChanged);
   }

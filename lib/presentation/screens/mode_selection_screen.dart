@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/layout/responsive.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/game_storage.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
 import 'game_setup_screen.dart';
@@ -11,9 +12,36 @@ import 'rules_screen.dart';
 class ModeSelectionScreen extends StatelessWidget {
   const ModeSelectionScreen({super.key});
 
+  void _resume(BuildContext context) {
+    final provider = context.read<GameProvider>();
+    final saved = GameStorage.load();
+
+    Widget next = const ModeSelectionScreen();
+    if (saved != null && saved.isGroup) {
+      provider.restoreGame(saved.game);
+      next = const ScorerScreen();
+    } else if (saved != null) {
+      provider.resetGame();
+      next = ScorerScreen(savedSingleGame: saved.game);
+    }
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => next),
+      (_) => false,
+    );
+  }
+
+  static String _describe(SavedGame saved) {
+    final game = saved.game;
+    if (!saved.isGroup) return 'Individual · ${game.players.first.totalScore} pts';
+    final names = game.players.map((p) => p.name).join(', ');
+    return '$names · Vuelta ${game.currentRound} de ${game.totalRounds}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = context.isWide;
+    final saved = GameStorage.load();
     final individual = _ModeCard(
                 icon: '👤',
                 title: 'Individual',
@@ -77,6 +105,15 @@ class ModeSelectionScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 48),
+              if (saved != null) ...[
+                _ModeCard(
+                  icon: '⏯️',
+                  title: 'Continuar partida',
+                  subtitle: _describe(saved),
+                  onTap: () => _resume(context),
+                ),
+                SizedBox(height: wide ? 24 : 16),
+              ],
               if (wide)
                 IntrinsicHeight(
                   child: Row(

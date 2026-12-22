@@ -10,6 +10,15 @@ import 'scorer_screen.dart';
 class ResultsScreen extends StatelessWidget {
   const ResultsScreen({super.key});
 
+  /// "Ana y Beto", "Ana, Beto y Carla".
+  static String _joinNames(List<String> names) =>
+      '${names.sublist(0, names.length - 1).join(', ')} y ${names.last}';
+
+  static String _medalFor(int position) {
+    const medals = ['🥇', '🥈', '🥉'];
+    return position <= medals.length ? medals[position - 1] : '$position.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.read<GameProvider>();
@@ -20,8 +29,8 @@ class ResultsScreen extends StatelessWidget {
     }
 
     final ranking = game.ranking;
-    final winner = game.winner;
-    const medals = ['🥇', '🥈', '🥉'];
+    final winners = game.winners;
+    final isTie = winners.length > 1;
 
     final winnerCard = <Widget>[
               // Ganador
@@ -37,7 +46,7 @@ class ResultsScreen extends StatelessWidget {
                     const Text('🏆', style: TextStyle(fontSize: 48)),
                     const SizedBox(height: 8),
                     Text(
-                      '¡${winner.name} ganó!',
+                      isTie ? '¡Empate!' : '¡${winners.first.name} ganó!',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
                         color: AppTheme.gold,
@@ -45,8 +54,18 @@ class ResultsScreen extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    if (isTie)
+                      Text(
+                        _joinNames(winners.map((p) => p.name).toList()),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          color: AppTheme.gold,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     Text(
-                      '${winner.totalScore} puntos',
+                      '${winners.first.totalScore} puntos',
                       style: GoogleFonts.poppins(
                         color: AppTheme.boneWhite,
                         fontSize: 18,
@@ -70,8 +89,8 @@ class ResultsScreen extends StatelessWidget {
               for (var i = 0; i < ranking.length; i++)
                 _PlayerResultCard(
                   player: ranking[i],
-                  medal: i < medals.length ? medals[i] : '${i + 1}.',
-                  isWinner: i == 0,
+                  medal: _medalFor(game.positionOf(ranking[i])),
+                  isWinner: winners.contains(ranking[i]),
                   doubleGeneralaEnabled: game.doubleGeneralaEnabled,
                 ),
     ];

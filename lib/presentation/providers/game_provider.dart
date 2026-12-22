@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/game_storage.dart';
 import '../../domain/entities/game.dart';
 import '../../domain/entities/player.dart';
 
@@ -36,6 +37,7 @@ class GameProvider extends ChangeNotifier {
       _game!.nextTurn();
     }
 
+    _save();
     notifyListeners();
   }
 
@@ -44,6 +46,7 @@ class GameProvider extends ChangeNotifier {
 
     final player = _game!.currentPlayer;
     final isDoubleMode = _game!.doubleGeneralaEnabled;
+    final isCorrection = player.scores['generala'] != null;
 
     if (isDoubleMode) {
       if (player.hasGenerala && !player.hasDoubleGenerala) {
@@ -51,13 +54,29 @@ class GameProvider extends ChangeNotifier {
         _game!.finishByServedGenerala();
       } else if (!player.hasGenerala) {
         player.scores['generala'] = 60;
-        _game!.nextTurn();
+        // Corregir una casilla ya anotada no gasta el turno.
+        if (!isCorrection) _game!.nextTurn();
       }
     } else {
       player.scores['generala'] = 60;
       _game!.finishByServedGenerala();
     }
 
+    _save();
+    notifyListeners();
+  }
+
+  void _save() {
+    final game = _game!;
+    if (game.status == GameStatus.finished) {
+      GameStorage.clear();
+    } else {
+      GameStorage.save(game, isGroup: true);
+    }
+  }
+
+  void restoreGame(Game game) {
+    _game = game;
     notifyListeners();
   }
 

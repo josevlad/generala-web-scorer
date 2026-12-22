@@ -3,10 +3,13 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
+import 'data/game_storage.dart';
 import 'presentation/providers/game_provider.dart';
 import 'presentation/screens/splash_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await GameStorage.init();
   runApp(const GeneralaApp());
 }
 
